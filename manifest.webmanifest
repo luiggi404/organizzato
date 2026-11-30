@@ -1,0 +1,14 @@
+{
+  "name": "Organizzato",
+  "short_name": "Organizzato",
+  "description": "Le tue attività quotidiane, in modo giocoso.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff6e9",
+  "theme_color": "#7c5cff",
+  "lang": "it",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
