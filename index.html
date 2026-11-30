@@ -1393,10 +1393,12 @@ function renderSyncBox() {
         <li>In <b>Expiration</b> scegli <b>No expiration</b>, lascia spuntato solo <b>gist</b> e premi <b>Generate token</b> in fondo.</li>
         <li>Copia il codice che inizia con <b>ghp_</b> e incollalo qui sotto.</li>
       </ol>
-      <div class="row"><input type="password" id="tokenIn" placeholder="ghp_…" autocomplete="off" spellcheck="false"><button class="btn" id="connectBtn">Collega</button></div>
+      <p>📱 <b>Hai già collegato il Mac?</b> Lì vai in ⚙️ → Collega l'iPhone → <b>Copia link</b>, poi qui tieni premuto nel campo qui sotto e scegli <b>Incolla</b> (Mac e iPhone con lo stesso ID Apple condividono gli appunti).</p>
+      <div class="row"><input type="text" id="tokenIn" placeholder="Incolla qui la chiave o il link" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" id="connectBtn">Collega</button></div>
       <p id="syncErr" style="color:var(--late);margin-top:8px" hidden></p>`;
     $('#connectBtn').onclick = async () => {
-      const v = $('#tokenIn').value.trim(); if (!v) return;
+      let v = $('#tokenIn').value.trim(); if (!v) return;
+      const m = v.match(/#sync=([^\s&]+)/); if (m) v = decodeURIComponent(m[1]);
       const btn = $('#connectBtn'); btn.disabled = true; btn.textContent = '…';
       try { await connect(v); renderSyncBox(); toast('Sincronizzazione attiva! ☁️'); confetti(innerWidth / 2, innerHeight / 3, 40); }
       catch (e) {
@@ -1417,7 +1419,8 @@ function renderSyncBox() {
       <button class="chip danger" id="unlinkBtn">Scollega</button>
     </div>
     <div id="linkBox" hidden style="margin-top:12px">
-      <p>Inquadra il codice con la <b>Fotocamera dell'iPhone</b> e apri il link in Safari: il dispositivo si collega da solo.</p>
+      <p><b>App sulla schermata Home dell'iPhone:</b> premi <b>Copia link</b> qui sotto, poi apri l'app sull'iPhone, vai in ⚙️ e incolla il link nel campo.</p>
+      <p><b>Altro dispositivo / browser:</b> inquadra il codice con la fotocamera e apri il link.</p>
       <div class="qr" id="qr"></div>
       <div class="chips" style="margin-top:6px"><button class="chip sm" id="copyLink">📋 Copia link</button></div>
       <p style="margin-top:8px">🔒 Il link contiene la tua chiave: non condividerlo con altri.</p>
