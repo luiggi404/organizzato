@@ -1,6 +1,6 @@
 // Cache semplice per far funzionare l'app anche offline
-const CACHE = 'organizzato-v2';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'organizzato-v3';
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
