@@ -190,7 +190,9 @@
   .wtile small { color: var(--muted); font-weight: 800; font-size: 11px; text-transform: uppercase; }
   .wtile b { font: 800 20px/1 "Baloo 2", ui-rounded, system-ui, sans-serif; }
   .wtile.today { border-color: var(--brand); background: linear-gradient(160deg, rgba(124,92,255,.14), rgba(255,122,198,.14)); }
-  .wtile.has-late { border-color: var(--late); }
+  .wtile.has-late { border-color: var(--late); background: var(--late-soft); }
+  .wtile.partial { border-color: var(--warn); background: var(--warn-soft); }
+  .wtile.alldone { border-color: var(--ok); background: var(--ok-soft); }
   .ring {
     --p: 0; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     background: conic-gradient(var(--ok) calc(var(--p) * 1%), var(--line) 0);
@@ -218,6 +220,7 @@
   .mcell.sel { border-color: var(--brand); border-width: 3px; box-shadow: 0 4px 0 var(--brand); }
   .mcell.late { background: var(--late-soft); border-color: var(--late); }
   .mcell.alldone { background: var(--ok-soft); border-color: var(--ok); }
+  .mcell.partial { background: var(--warn-soft); border-color: var(--warn); }
   .mdots { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; font-size: 13px; line-height: 1.2; }
   .mdots i { font-style: normal; }
   .mdots i.done { opacity: .45; }
@@ -783,6 +786,15 @@ function viewToday(now, mood) {
   return h;
 }
 
+// Colore del giorno: verde se tutte fatte; se qualcosa è scaduto → rosso solo se nessuna è fatta, altrimenti arancione
+function dayClass(items) {
+  if (!items.length) return '';
+  const done = items.filter((i) => i.st === 'done').length;
+  if (done === items.length) return 'alldone';
+  if (!items.some((i) => i.st === 'late')) return '';
+  return done === 0 ? 'late' : 'partial';
+}
+
 const FREE = ['Giornata libera 🌴', 'Niente qui… relax! ☕', 'Spazio libero ✨', 'Tutto tranquillo 🐢'];
 function daySection(s, now) {
   const items = itemsOn(s, now), d = parse(s), today = todayStr();
@@ -808,9 +820,9 @@ function viewWeek(now) {
   h += `<div class="wstrip">${days.map((s) => {
     const items = itemsOn(s, now), d = parse(s);
     const done = items.filter((i) => i.st === 'done').length;
-    const late = items.some((i) => i.st === 'late');
+    const dc = dayClass(items);
     const pct = items.length ? Math.round(done / items.length * 100) : 0;
-    return `<button class="wtile${s === today ? ' today' : ''}${late ? ' has-late' : ''}" data-jump="${s}">
+    return `<button class="wtile${s === today ? ' today' : ''}${dc ? ' ' + (dc === 'late' ? 'has-late' : dc) : ''}" data-jump="${s}">
       <small>${DOW[d.getDay()]}</small><b>${d.getDate()}</b>
       <i class="ring" style="--p:${pct}"><em>${items.length || '·'}</em></i></button>`;
   }).join('')}</div>`;
@@ -829,8 +841,8 @@ function viewMonth(now) {
   h += `<div class="mgrid">${['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map((x) => `<div class="mh">${x}</div>`).join('')}`;
   for (let i = 0; i < weeks * 7; i++) {
     const s = addDays(start, i), d = parse(s), items = itemsOn(s, now);
-    const late = items.some((x) => x.st === 'late'), allDone = items.length && items.every((x) => x.st === 'done');
-    h += `<button class="mcell${d.getMonth() !== m ? ' out' : ''}${s === today ? ' today' : ''}${s === selDay ? ' sel' : ''}${late ? ' late' : allDone ? ' alldone' : ''}" data-sel="${s}">
+    const dc = dayClass(items);
+    h += `<button class="mcell${d.getMonth() !== m ? ' out' : ''}${s === today ? ' today' : ''}${s === selDay ? ' sel' : ''}${dc ? ' ' + dc : ''}" data-sel="${s}">
       <b>${d.getDate()}</b><span class="mdots">${items.slice(0, 3).map((x) => `<i class="${x.st}">${esc(x.t.emoji)}</i>`).join('')}${items.length > 3 ? `<small>+${items.length - 3}</small>` : ''}</span></button>`;
   }
   h += `</div>` + daySection(selDay, now);
