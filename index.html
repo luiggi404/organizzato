@@ -161,6 +161,9 @@
   .tomato-btn:hover { transform: scale(1.12) rotate(12deg); }
   .tomato-btn.on { border-color: #ef4444; animation: tick 1s steps(2) infinite; }
   @keyframes tick { 50% { transform: rotate(10deg); } }
+  .t-quick { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+  .t-quick .chip { background: var(--card); }
+  .section-title .chip { margin-left: auto; }
   .t-extra { flex-basis: 100%; border-top: 2px dashed var(--line); padding-top: 10px; display: grid; gap: 10px; animation: pop .25s; }
   .subs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .subs label { display: flex; gap: 10px; align-items: center; font-weight: 700; cursor: pointer; }
@@ -465,6 +468,7 @@
 <dialog id="askDlg">
   <h2 id="askTitle"></h2>
   <p id="askText" class="muted" style="margin-top:0"></p>
+  <input type="date" id="askDate" hidden style="margin-top:6px">
   <div class="dlg-actions" id="askBtns"></div>
 </dialog>
 
@@ -729,8 +733,20 @@ function card(t, s, now) {
       </div>
     </div>
     <button class="tomato-btn${running ? ' on' : ''}" data-act="pomo" title="Avvia un pomodoro">🍅</button>
+    ${st === 'late' ? quickLate(t, s) : ''}
     ${extra}
   </li>`;
+}
+// pulsanti rapidi per le attività scadute: rimandare o eliminare
+function quickLate(t, s) {
+  const today = todayStr();
+  if (isRec(t)) return `<div class="t-quick"><button class="chip sm muted" data-act="skip">⏭️ Salta (non la faccio)</button></div>`;
+  return `<div class="t-quick">
+    ${s < today ? '<button class="chip sm" data-act="move" data-to="today">📅 Oggi</button>' : ''}
+    <button class="chip sm" data-act="move" data-to="tomorrow">📅 Domani</button>
+    <button class="chip sm" data-act="move" data-to="pick">🗓️ Altra data</button>
+    <button class="chip sm danger" data-act="del">🗑️ Elimina</button>
+  </div>`;
 }
 const list = (items, now) => `<ul class="tasks">${items.map((i) => card(i.t, i.s, now)).join('')}</ul>`;
 
@@ -769,7 +785,7 @@ function viewToday(now, mood) {
     </section>
     <div class="progress"><div style="width:${mood.pct}%"></div></div>
     <div class="progress-label">${mood.todays.length ? `${mood.done} su ${mood.todays.length} completate oggi` : ''}</div>`;
-  if (mood.over.length) h += `<h2 class="section-title">🚨 In ritardo <small>dai giorni scorsi</small></h2>${list(mood.over, now)}`;
+  if (mood.over.length) h += `<h2 class="section-title">🚨 In ritardo <small>dai giorni scorsi</small><button class="chip sm" id="cleanLate">🧹 Sistema tutte</button></h2>${list(mood.over, now)}`;
   h += `<h2 class="section-title">☀️ Oggi <small>${longDate(today)}</small></h2>`;
   if (todo.length) h += list(todo, now);
   else h += `<div class="empty"><span class="big">${mood.todays.length ? '🏆' : '🌈'}</span>${mood.todays.length ? 'Hai finito tutto per oggi!' : 'Niente in programma oggi. Tocca il + per aggiungere.'}</div>`;
@@ -954,7 +970,50 @@ async function delTask(t, s) {
   toast('Attività eliminata', 'Annulla ↩', () => { delete state.deleted[t.id]; t.updatedAt = Date.now(); state.tasks[t.id] = t; save(); render(); });
 }
 
+// sposta un'attività singola a un altro giorno (se l'orario è già passato, vale fino a sera)
+function moveTo(t, date) {
+  t.date = date;
+  if (t.time && deadline(t, date) < Date.now()) t.time = '';
+  t.updatedAt = Date.now();
+}
+async function moveTask(t, to) {
+  const today = todayStr();
+  let date = to === 'today' ? today : to === 'tomorrow' ? addDays(today, 1) : null;
+  if (!date) {
+    const v = await ask('Quando vuoi farla?', `"${t.title}"`, [
+      { label: 'Annulla', value: null, cls: 'chip muted' }, { label: 'Sposta', value: 'ok', cls: 'btn' }], { date: addDays(today, 1) });
+    if (v !== 'ok' || !$('#askDate').value) return;
+    date = $('#askDate').value;
+  }
+  const old = { date: t.date, time: t.time, updatedAt: t.updatedAt };
+  moveTo(t, date); save(); render();
+  toast(`Spostata a ${date === today ? 'oggi' : date === addDays(today, 1) ? 'domani' : shortDate(date)} 📅`, 'Annulla ↩', () => { Object.assign(t, old, { updatedAt: Date.now() }); save(); render(); });
+}
+async function cleanLate() {
+  const items = overdueOnce(todayStr());
+  if (!items.length) return;
+  const n = items.length;
+  const v = await ask(`${n === 1 ? 'Un\'attività' : n + ' attività'} in ritardo`, 'Cosa vuoi fare con quelle dei giorni scorsi non fatte?', [
+    { label: 'Annulla', value: null, cls: 'chip muted' },
+    { label: '📅 Spostale tutte a oggi', value: 'move', cls: 'chip' },
+    { label: '🗑️ Eliminale tutte', value: 'del', cls: 'chip danger' }]);
+  if (!v) return;
+  const now = Date.now(), today = todayStr();
+  const backup = items.map(({ t }) => ({ t, date: t.date, time: t.time, updatedAt: t.updatedAt }));
+  for (const { t } of items) {
+    if (v === 'move') moveTo(t, today);
+    else { delete state.tasks[t.id]; state.deleted[t.id] = now; if (pomo && pomo.taskId === t.id) stopPomo(true); }
+  }
+  save(); render();
+  toast(v === 'move' ? 'Spostate a oggi 📅' : 'Eliminate 🧹', 'Annulla ↩', () => {
+    const at = Date.now();
+    for (const b of backup) { Object.assign(b.t, { date: b.date, time: b.time, updatedAt: at }); delete state.deleted[b.t.id]; state.tasks[b.t.id] = b.t; }
+    save(); render();
+  });
+}
+
 document.addEventListener('click', (e) => {
+  if (e.target.closest('#cleanLate')) return cleanLate();
   const v = e.target.closest('[data-view]'); if (v) return setView(v.dataset.view);
   const act = e.target.closest('[data-act]');
   if (act && act.closest('#main')) {
@@ -967,6 +1026,7 @@ document.addEventListener('click', (e) => {
       case 'edit': return openForm(t);
       case 'del': return delTask(t, s);
       case 'skip': return skipOcc(t, s);
+      case 'move': return moveTask(t, act.dataset.to);
       case 'pomo': return openPomo(t, s);
     }
     return;
@@ -1116,9 +1176,10 @@ $('#taskForm').addEventListener('submit', (e) => {
 // =====================================================================
 //  Dialog domanda
 // =====================================================================
-function ask(title, text, opts) {
+function ask(title, text, opts, extra = {}) {
   return new Promise((res) => {
     const d = $('#askDlg');
+    const di = $('#askDate'); di.hidden = !extra.date; if (extra.date) { di.value = extra.date; di.min = todayStr(); }
     $('#askTitle').textContent = title; $('#askText').textContent = text;
     const box = $('#askBtns'); box.innerHTML = '';
     for (const o of opts) {
